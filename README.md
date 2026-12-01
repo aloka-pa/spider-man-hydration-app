@@ -1,75 +1,106 @@
-# Spider-Man Hydration Reminder (Production Desktop App)
+# Spider-Man Hydration Reminder
 
-A production-ready Windows desktop hydration companion. An animated, photorealistic Spider-Man appears smoothly across your screen from different directions to remind you to stay hydrated while you work, without interrupting your workflow.
+**Your friendly neighborhood water break.** Spider-Man swings onto your screen when it's time to drink, then gets out of your way.
 
----
+<p align="center">
+  <img src="src/screenshots/reminder_2.png" width="49%" alt="Spider-Man perched by the countdown pill: You forgot something... WATER." />
+  <img src="src/screenshots/success.png" width="49%" alt="Spider-Man hanging upside down with confetti after you log a drink" />
+</p>
 
-## Key Features
+A small Windows desktop app built with Electron and React.
 
-- **Photorealistic Spider-Man Visuals**: High-resolution movie and comic renders with realistic webbing texture, specular lighting, and pose-aware physics.
-- **8 Unique Dynamic Entrances**:
-  1. **Top Upside-Down Drop**: Drops from ceiling on a web line.
-  2. **Left Side Wall Crawl**: Crawls along the left monitor border.
-  3. **Right Side Swing**: Pendulum web swing in from the right edge.
-  4. **From the Bottom**: Climbs up over the taskbar.
-  5. **Top-Left Corner Swing**: Diagonally swings across the screen.
-  6. **Side Peek**: Playfully peeks from the side edge.
-  7. **Ceiling Crawl**: Crawls horizontally across the top border.
-  8. **High-Speed Web Zip-In**: Instant web-zip with spring bounce.
-- **Zero-Repeat Queue**: Cycles through a randomized queue of all 8 poses before reshuffling.
-- **Intelligent Hydration Cycles**:
-  - **Work Timer**: 25 min default (configurable 5–90 min).
-  - **Post-Drink Timer**: 20 min default (configurable 5–60 min).
-  - **Snooze Timer**: 5 min default (configurable 1–15 min).
-  - **Active Tracking**: Pauses the countdown while the computer is asleep, locked, or untouched for 5 minutes.
-  - **Clock-Based Countdown**: The next reminder is stored as a timestamp, so the countdown stays accurate and the app only wakes about once a minute.
-- **Windows System Tray Companion**:
-  - Right-click menu with **Log a drink**, **Show reminder now**, **Settings**, **Pause / Resume reminders**, and **Exit**.
-  - Closes to tray: closing the settings modal keeps the app running quietly in the background.
-  - While Spider-Man is hidden, the overlay window shrinks to the small countdown pill in the top-left corner.
-- **Auto-Start with Windows**: Toggleable Windows startup via `app.setLoginItemSettings`.
-- **Procedural Audio & Custom Sound Uploads**: High-fidelity Web Audio synthesis with support for custom MP3/WAV uploads stored in `userData`.
-- **Hydration Streak & Daily Stats**: Tracks glasses logged, reminders delivered, and daily streak.
+> **This is my version of [spider-man-hydration](https://github.com/premsaisurisetty-a11y/spider-man-hydration).**
+> All credit for the original app goes to its owner. This version fixes these bugs:
+>
+> - **Countdown stalls.** The idle check paused the timer after only 60 seconds without input. Suspend and resume shared the tray's pause flag. IPC listeners were re-registered on every render and never removed, which leaked listeners and ran stale closures. The timer is now timestamp-based, and the tray pause, idle state and suspend state are tracked separately.
+> - **Overlay pinned to the top-left.** The components used Tailwind utility classes, but Tailwind isn't installed, so the positioning classes never existed. The missing utilities are now defined in CSS.
+> - **Unclickable buttons.** `setIgnoreMouseEvents({ forward: true })` depends on Chromium's legacy `Chrome_RenderWidgetHostHWND`, which often isn't created on Windows. The main process now hit-tests the cursor against the page itself.
+> - **Broken Start with Windows.** When run from source, the login item launched `electron.exe` without the app path, which opened an empty default window. The app folder is now passed, quoted, as an argument.
+> - **`npm install` failures.** `.npmrc` hard-coded `cache=a:/npm_cache`. That file has been removed.
+>
+> It also adds a draggable pill, a dark-red redesign, and lower idle cost: the renderer wakes once a minute instead of every second, the window shrinks to the pill when Spider-Man is hidden, and the backdrop blur is gone.
 
----
+## What it does
 
-## Production Installer & Executable Outputs
+- **Countdown pill.** It shows the time until your next reminder. Drag it anywhere on screen.
+- **7 entrances.** He drops in, swings in, clings to the wall or peeks out. No pose repeats until all seven have appeared.
+- **Notices when you're away.** The countdown pauses while your PC is locked or asleep, or you haven't touched it for 5 minutes.
+- **Tray menu.** Log a drink, show a reminder now, pause, open Settings, or exit.
+- **Stats.** Tracks glasses logged and your daily streak. You can also upload your own sounds.
+- **Light on your PC.** While he's hidden, the window is just the pill and wakes about once a minute.
 
-The production binaries are located in the `release/` folder:
+## Setup
 
-| File | Type | Description |
-| :--- | :--- | :--- |
-| **`release/Spider-Man Hydration Setup 1.0.0.exe`** | **Windows NSIS Installer** | Installs to Windows AppData, adds Start Menu entry, Desktop shortcut, and registers in Windows Settings / Installed Apps for clean uninstall. |
-| **`release/Spider-Man Hydration Reminder 1.0.0.exe`** | **Portable Standalone `.exe`** | Single `.exe` file that runs immediately anywhere without installation. |
-| **`release/win-unpacked/`** | **Unpacked Executable Folder** | Direct folder distribution with `Spider-Man Hydration Reminder.exe`. |
+You need **Windows 10 or 11**, [Node.js](https://nodejs.org) 18 or newer (the LTS version is fine), and [Git](https://git-scm.com).
 
----
+1. **Fork** this repo on GitHub, then clone your fork:
 
-## Building from Source
+   ```powershell
+   git clone https://github.com/<your-username>/spider-man-hydration-app.git
+   cd spider-man-hydration-app
+   ```
 
-```bash
-# 1. Start Development Server (Hot Reload)
-npm start
+2. **Install dependencies:**
 
-# 2. Build Production Web Assets
+   ```powershell
+   npm install
+   ```
+
+3. **Run it:**
+
+   ```powershell
+   npm start
+   ```
+
+   This is development mode: the app reloads when you edit the code in `src/`.
+
+To run it without the dev server:
+
+```powershell
 npm run build
-
-# 3. Package Unpacked Windows App
-npm run pack
-
-# 4. Generate Windows Setup Installer
-npx electron-builder --win nsis
-
-# 5. Generate Portable Windows Executable
-npm run dist:portable
+npx electron .
 ```
 
+To build a Windows installer, run `npm run dist:win`. The installer is written to `release/`.
+
+<p align="center">
+  <img src="src/screenshots/reminder.png" width="49%" alt="Spider-Man swinging in from the top corner" />
+  <img src="src/screenshots/reminder_4.png" width="49%" alt="Spider-Man swinging in with another reminder" />
+</p>
+
+## Using it
+
+| To do this | Do this |
+| :--- | :--- |
+| Move the pill | Drag it |
+| Get a reminder now | Click **Next** on the pill |
+| Change timers, size, sound or startup | Click **Settings** on the pill |
+| Log a drink, pause or quit | Right-click the tray icon |
+
+**Start with Windows:** turn it on in Settings > System. If you run the app from source, keep the cloned folder where it is, because the startup entry points to it.
+
+## Your data
+
+Settings, stats and uploaded sounds are stored in `%APPDATA%\spider-man-hydration-reminder\`. To reset everything, delete that folder.
+
+## Troubleshooting
+
+- **Your changes don't show up, or the app won't open.** Only one copy can run at a time. Right-click the tray icon, choose **Exit**, then start it again.
+- **`npm start` hangs.** Something else is already using port 5173. Close it, usually another Vite dev server, and try again.
+
+## Project layout
+
+```text
+src/main/       Electron main process: window, tray, startup, idle detection
+src/renderer/   React interface: pill, Spider-Man, speech bubble, settings
+build/          App icons
+```
+
+<p align="center">
+  <img src="src/screenshots/reminder_3.png" width="49%" alt="Spider-Man clinging to the wall: Come on, just one big gulp!" />
+  <img src="src/screenshots/snooze_3.png" width="49%" alt="Spider-Man after you snooze: Fine... 5 minutes." />
+</p>
+
 ---
 
-## User Data & Persistence Location
-
-All user configuration, statistics, and uploaded custom sound files are stored safely in the Windows user profile:
-`%APPDATA%/spider-man-hydration-reminder/` (`app.getPath('userData')`)
-- `settings.json` — User preferences and intervals.
-- `sounds/` — Uploaded custom audio files.
-- `app.log` — Production operational logs.
+Fan project for personal use. Spider-Man is a trademark of Marvel. This project is not affiliated with or endorsed by Marvel or Sony.
