@@ -348,17 +348,24 @@ ipcMain.handle('save-settings', (_event, settings) => {
 });
 
 ipcMain.handle('get-login-item-settings', () => {
-  return app.getLoginItemSettings().openAtLogin;
+  return app.getLoginItemSettings(loginItemTarget()).openAtLogin;
 });
+
+// What Windows runs at login. When running from source (not installed), electron.exe
+// needs the app folder as an argument, otherwise it opens an empty default window.
+// Electron writes the entry unquoted, so quote the folder in case it contains spaces.
+function loginItemTarget() {
+  const args = app.isPackaged ? ['--hidden'] : [`"${app.getAppPath()}"`, '--hidden'];
+  return { path: process.execPath, args };
+}
 
 ipcMain.handle('set-login-item-settings', (_event, enabled) => {
   log(`Setting Windows login auto-start: ${enabled}`);
   app.setLoginItemSettings({
     openAtLogin: !!enabled,
-    path: process.execPath,
-    args: ['--hidden'],
+    ...loginItemTarget(),
   });
-  return app.getLoginItemSettings().openAtLogin;
+  return app.getLoginItemSettings(loginItemTarget()).openAtLogin;
 });
 
 ipcMain.handle('save-custom-audio', (_event, soundType, base64Data, extension) => {
@@ -420,8 +427,7 @@ if (gotTheLock) {
     if (stored.startWithWindows) {
       app.setLoginItemSettings({
         openAtLogin: true,
-        path: process.execPath,
-        args: ['--hidden'],
+        ...loginItemTarget(),
       });
     }
 
