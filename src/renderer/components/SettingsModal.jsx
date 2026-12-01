@@ -1,21 +1,45 @@
-import React, { useState } from 'react';
-import {
-  X,
-  Clock,
-  Volume2,
-  VolumeX,
-  Upload,
-  Play,
-  RotateCcw,
-  Zap,
-  Power,
-  BarChart3,
-  Trash2,
-  Activity,
-  Check,
-} from 'lucide-react';
+import React, { useEffect, useState } from 'react';
 import { SPIDERMAN_ASSETS } from '../utils/assetsMetadata';
 import { soundSynth } from '../utils/audioSynth';
+
+const TABS = [
+  { id: 'timers', label: 'Timers' },
+  { id: 'character', label: 'Spider-Man' },
+  { id: 'audio', label: 'Audio' },
+  { id: 'system', label: 'System' },
+  { id: 'stats', label: 'Stats' },
+];
+
+const SOUND_SLOTS = [
+  { id: 'reminder', label: 'Reminder sound', defaultDesc: 'Web-shoot' },
+  { id: 'drink', label: 'Celebration sound', defaultDesc: 'Fanfare and drop' },
+  { id: 'snooze', label: 'Snooze sound', defaultDesc: 'Playful sigh' },
+];
+
+function SliderSetting({ title, description, valueLabel, ...inputProps }) {
+  return (
+    <div className="setting-row setting-row--stacked">
+      <div className="setting-row-head">
+        <span className="setting-title">{title}</span>
+        <span className="setting-value">{valueLabel}</span>
+      </div>
+      <input type="range" className="range" aria-label={title} {...inputProps} />
+      {description && <p className="setting-desc">{description}</p>}
+    </div>
+  );
+}
+
+function ToggleSetting({ title, description, checked, onChange }) {
+  return (
+    <label className="setting-row">
+      <span className="setting-text">
+        <span className="setting-title">{title}</span>
+        {description && <span className="setting-desc">{description}</span>}
+      </span>
+      <input type="checkbox" checked={checked} onChange={onChange} />
+    </label>
+  );
+}
 
 export default function SettingsModal({
   isOpen,
@@ -25,20 +49,21 @@ export default function SettingsModal({
   stats,
   onResetStats,
   onTriggerTestEntrance,
-  nextReminderInSeconds,
-  idleSeconds = 0,
+  nextReminderLabel,
 }) {
   const [activeTab, setActiveTab] = useState('timers');
 
-  if (!isOpen) return null;
+  // Close on Escape
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
 
-  // Format seconds to mm:ss
-  const formatTime = (secs) => {
-    if (secs <= 0) return '00:00';
-    const m = Math.floor(secs / 60);
-    const s = secs % 60;
-    return `${m}:${s < 10 ? '0' : ''}${s}`;
-  };
+  if (!isOpen) return null;
 
   // Handle custom audio file selection
   const handleAudioUpload = async (event, soundType) => {
@@ -89,14 +114,6 @@ export default function SettingsModal({
     }
   };
 
-  const tabs = [
-    { id: 'timers', label: 'Timers', icon: Clock },
-    { id: 'character', label: 'Spider-Man', icon: Zap },
-    { id: 'audio', label: 'Audio', icon: Volume2 },
-    { id: 'system', label: 'System', icon: Power },
-    { id: 'stats', label: 'Stats', icon: BarChart3 },
-  ];
-
   const handleMouseEnter = () => {
     if (window.electronAPI?.setIgnoreMouseEvents) {
       window.electronAPI.setIgnoreMouseEvents(false);
@@ -104,369 +121,237 @@ export default function SettingsModal({
   };
 
   return (
-    <div
-      className="modal-backdrop interactive pointer-events-auto"
-      onMouseEnter={handleMouseEnter}
-      onClick={onClose}
-    >
+    <div className="modal-backdrop interactive" onMouseEnter={handleMouseEnter} onClick={onClose}>
       <div
-        className="modal-card interactive pointer-events-auto"
+        className="modal-card interactive"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-title"
         onClick={(e) => e.stopPropagation()}
         onMouseEnter={handleMouseEnter}
       >
         {/* Header */}
         <div className="modal-header">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-2xl bg-rose-600 flex items-center justify-center text-white text-lg shadow-md shadow-rose-600/30">
-              🕷️
-            </div>
-            <div>
-              <h2 className="text-base font-black text-slate-900 tracking-tight">Spider-Man Hydration</h2>
-              <p className="text-xs text-slate-500 font-medium">Settings & Preferences</p>
-            </div>
+          <div>
+            <h2 id="settings-title" className="modal-title">Spider-Man Hydration</h2>
+            <p className="modal-subtitle">Settings</p>
           </div>
-
-          <button
-            onClick={onClose}
-            className="btn-close"
-            title="Close"
-          >
-            <X className="w-4 h-4" />
+          <button type="button" onClick={onClose} className="btn btn-ghost btn-sm">
+            Close
           </button>
         </div>
 
         {/* Tab Navigation */}
-        <div className="modal-tabs">
-          {tabs.map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`modal-tab-btn ${isActive ? 'active' : ''}`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
+        <div className="modal-tabs" role="tablist">
+          {TABS.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`modal-tab ${activeTab === tab.id ? 'is-active' : ''}`}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
 
         {/* Tab Contents */}
         <div className="modal-body">
-          {/* TAB 1: TIMERS */}
           {activeTab === 'timers' && (
             <>
-              {/* Next Reminder Status Banner */}
-              <div className="setting-box" style={{ backgroundColor: '#f0f9ff', borderColor: '#bae6fd' }}>
-                <div className="setting-box-row">
-                  <div className="flex items-center gap-2">
-                    <Activity className="w-4 h-4 text-sky-600" />
-                    <span className="font-bold text-xs text-sky-900">Next Reminder in:</span>
-                  </div>
-                  <span className="setting-value" style={{ color: '#0284c7' }}>
-                    {formatTime(nextReminderInSeconds)}
-                  </span>
-                </div>
+              <div className="status-row">
+                <span className="status-label">Next reminder</span>
+                <span className="status-value">{nextReminderLabel}</span>
               </div>
 
-              {/* Work Interval */}
-              <div className="setting-box">
-                <div className="setting-box-row">
-                  <span className="setting-title">Work Reminder Interval</span>
-                  <span className="setting-value">{settings.reminderIntervalMinutes} min</span>
-                </div>
-                <input
-                  type="range"
-                  min="5"
-                  max="90"
-                  step="5"
-                  value={settings.reminderIntervalMinutes}
-                  onChange={(e) =>
-                    onUpdateSettings({ reminderIntervalMinutes: Number(e.target.value) })
-                  }
-                  className="w-full cursor-pointer"
-                />
-                <p className="setting-desc">
-                  How often Spider-Man appears across your screen to remind you to drink water.
-                </p>
-              </div>
+              <SliderSetting
+                title="Reminder interval"
+                valueLabel={`${settings.reminderIntervalMinutes} min`}
+                description="How often Spider-Man appears to remind you to drink water."
+                min="5"
+                max="90"
+                step="5"
+                value={settings.reminderIntervalMinutes}
+                onChange={(e) => onUpdateSettings({ reminderIntervalMinutes: Number(e.target.value) })}
+              />
 
-              {/* Post-Drink Interval */}
-              <div className="setting-box">
-                <div className="setting-box-row">
-                  <span className="setting-title">After-Drink Timer</span>
-                  <span className="setting-value">{settings.afterDrinkMinutes} min</span>
-                </div>
-                <input
-                  type="range"
-                  min="5"
-                  max="60"
-                  step="5"
-                  value={settings.afterDrinkMinutes}
-                  onChange={(e) =>
-                    onUpdateSettings({ afterDrinkMinutes: Number(e.target.value) })
-                  }
-                  className="w-full cursor-pointer"
-                />
-                <p className="setting-desc">
-                  Timer reset duration after you click "💧 I DRANK".
-                </p>
-              </div>
+              <SliderSetting
+                title="After a drink"
+                valueLabel={`${settings.afterDrinkMinutes} min`}
+                description="Countdown length after you confirm a drink."
+                min="5"
+                max="60"
+                step="5"
+                value={settings.afterDrinkMinutes}
+                onChange={(e) => onUpdateSettings({ afterDrinkMinutes: Number(e.target.value) })}
+              />
 
-              {/* Snooze Interval */}
-              <div className="setting-box">
-                <div className="setting-box-row">
-                  <span className="setting-title">Snooze Duration</span>
-                  <span className="setting-value">{settings.snoozeMinutes} min</span>
-                </div>
-                <input
-                  type="range"
-                  min="1"
-                  max="15"
-                  step="1"
-                  value={settings.snoozeMinutes}
-                  onChange={(e) =>
-                    onUpdateSettings({ snoozeMinutes: Number(e.target.value) })
-                  }
-                  className="w-full cursor-pointer"
-                />
-                <p className="setting-desc">
-                  Timer duration when you click "😴 Snooze".
-                </p>
-              </div>
+              <SliderSetting
+                title="Snooze length"
+                valueLabel={`${settings.snoozeMinutes} min`}
+                description="Countdown length when you snooze a reminder."
+                min="1"
+                max="15"
+                step="1"
+                value={settings.snoozeMinutes}
+                onChange={(e) => onUpdateSettings({ snoozeMinutes: Number(e.target.value) })}
+              />
             </>
           )}
 
-          {/* TAB 2: SPIDER-MAN CHARACTER & ENTRANCES */}
           {activeTab === 'character' && (
             <>
-              {/* Character Scale */}
-              <div className="setting-box">
-                <div className="setting-box-row">
-                  <span className="setting-title">Spider-Man Size & Scale</span>
-                  <span className="setting-value">{Math.round(settings.scale * 100)}%</span>
+              <SliderSetting
+                title="Size"
+                valueLabel={`${Math.round(settings.scale * 100)}%`}
+                min="0.6"
+                max="1.4"
+                step="0.05"
+                value={settings.scale}
+                onChange={(e) => onUpdateSettings({ scale: Number(e.target.value) })}
+              />
+
+              <div className="setting-group">
+                <div className="setting-group-head">
+                  <span className="setting-title">Entrances</span>
+                  <span className="setting-desc">Preview any entrance right away.</span>
                 </div>
-                <input
-                  type="range"
-                  min="0.6"
-                  max="1.4"
-                  step="0.05"
-                  value={settings.scale}
-                  onChange={(e) => onUpdateSettings({ scale: Number(e.target.value) })}
-                  className="w-full cursor-pointer"
-                />
-              </div>
-
-              {/* Entrance Test Playground */}
-              <div className="setting-box">
-                <span className="setting-title">⚡ Test Spider-Man Entrance Animations:</span>
-                <p className="setting-desc">Click any entrance to summon Spider-Man immediately for testing.</p>
-
-                <div className="grid grid-cols-1 gap-2 mt-2">
+                <ul className="list">
                   {SPIDERMAN_ASSETS.map((asset) => (
-                    <div
-                      key={asset.id}
-                      className="p-2 rounded-xl bg-white border border-slate-200 flex items-center justify-between gap-3 shadow-sm hover:border-rose-400 transition-all"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <img
-                          src={asset.src}
-                          alt={asset.name}
-                          className="spiderman-thumb"
-                          style={{ width: '38px', height: '38px', maxWidth: '38px', maxHeight: '38px', objectFit: 'contain', flexShrink: 0 }}
-                        />
-                        <span className="text-xs font-semibold text-slate-800 truncate">{asset.name}</span>
-                      </div>
+                    <li key={asset.id} className="list-row">
+                      <img src={asset.src} alt="" className="list-thumb" draggable={false} />
+                      <span className="list-name">{asset.name}</span>
                       <button
+                        type="button"
                         onClick={() => onTriggerTestEntrance(asset.id)}
-                        className="btn-primary"
-                        style={{ padding: '6px 12px', fontSize: '11px', flexShrink: 0 }}
+                        className="btn btn-secondary btn-sm"
                       >
-                        ⚡ Test Live
+                        Preview
                       </button>
-                    </div>
+                    </li>
                   ))}
-                </div>
+                </ul>
               </div>
             </>
           )}
 
-          {/* TAB 3: AUDIO & SOUNDS */}
           {activeTab === 'audio' && (
             <>
-              {/* Sound Toggle */}
-              <div className="setting-box">
-                <div className="setting-box-row">
-                  <div className="flex items-center gap-2">
-                    {settings.enableSound ? (
-                      <Volume2 className="w-4 h-4 text-rose-600" />
-                    ) : (
-                      <VolumeX className="w-4 h-4 text-slate-400" />
-                    )}
-                    <span className="setting-title">Enable Sound Effects</span>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={settings.enableSound}
-                    onChange={(e) => onUpdateSettings({ enableSound: e.target.checked })}
-                  />
+              <ToggleSetting
+                title="Sound effects"
+                checked={settings.enableSound}
+                onChange={(e) => onUpdateSettings({ enableSound: e.target.checked })}
+              />
+
+              {settings.enableSound && (
+                <SliderSetting
+                  title="Volume"
+                  valueLabel={`${Math.round(settings.volume * 100)}%`}
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  value={settings.volume}
+                  onChange={(e) => onUpdateSettings({ volume: Number(e.target.value) })}
+                />
+              )}
+
+              <div className="setting-group">
+                <div className="setting-group-head">
+                  <span className="setting-title">Custom sounds</span>
+                  <span className="setting-desc">Use your own MP3 or WAV files.</span>
                 </div>
-
-                {settings.enableSound && (
-                  <div className="mt-2 space-y-1">
-                    <div className="setting-box-row">
-                      <span className="text-xs text-slate-600 font-semibold">Volume</span>
-                      <span className="setting-value">{Math.round(settings.volume * 100)}%</span>
-                    </div>
-                    <input
-                      type="range"
-                      min="0"
-                      max="1"
-                      step="0.05"
-                      value={settings.volume}
-                      onChange={(e) => onUpdateSettings({ volume: Number(e.target.value) })}
-                      className="w-full cursor-pointer"
-                    />
-                  </div>
-                )}
-              </div>
-
-              {/* Custom Audio Uploaders */}
-              <div className="setting-box">
-                <span className="setting-title">🎵 Custom Audio & Voice Lines:</span>
-                <p className="setting-desc">Upload your own MP3/WAV files for reminders and reactions.</p>
-
-                {[
-                  { id: 'reminder', label: 'Reminder Sound', defaultDesc: 'Web-Shoot THWIP!' },
-                  { id: 'drink', label: 'Celebration Sound', defaultDesc: 'Fanfare & Drop' },
-                  { id: 'snooze', label: 'Snooze Sound', defaultDesc: 'Playful Sigh' },
-                ].map((item) => {
-                  const custom = settings.customSounds?.[item.id];
-                  return (
-                    <div
-                      key={item.id}
-                      className="p-3 rounded-xl bg-white border border-slate-200 mt-2 space-y-2"
-                    >
-                      <div className="setting-box-row">
-                        <span className="text-xs font-bold text-slate-800">{item.label}</span>
-                        <span className="text-[11px] text-slate-500">
-                          {custom ? `Custom: ${custom.name}` : `Default: ${item.defaultDesc}`}
+                <ul className="list">
+                  {SOUND_SLOTS.map((item) => {
+                    const custom = settings.customSounds?.[item.id];
+                    return (
+                      <li key={item.id} className="list-row list-row--wrap">
+                        <span className="list-text">
+                          <span className="list-name">{item.label}</span>
+                          <span className="setting-desc">
+                            {custom ? `Custom: ${custom.name}` : `Default: ${item.defaultDesc}`}
+                          </span>
                         </span>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={() => handlePreviewAudio(item.id)}
-                          className="btn-secondary"
-                        >
-                          <Play className="w-3 h-3 text-sky-600" />
-                          <span>Preview</span>
-                        </button>
-
-                        <label className="btn-secondary cursor-pointer">
-                          <Upload className="w-3 h-3 text-rose-600" />
-                          <span>{custom ? 'Replace Audio' : 'Upload MP3/WAV'}</span>
-                          <input
-                            type="file"
-                            accept="audio/*"
-                            className="hidden"
-                            onChange={(e) => handleAudioUpload(e, item.id)}
-                          />
-                        </label>
-
-                        {custom && (
+                        <span className="list-actions">
                           <button
-                            onClick={() => handleClearCustomAudio(item.id)}
-                            className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 transition-colors"
-                            title="Reset to default"
+                            type="button"
+                            onClick={() => handlePreviewAudio(item.id)}
+                            className="btn btn-secondary btn-sm"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            Play
                           </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
+                          <label className="btn btn-secondary btn-sm">
+                            {custom ? 'Replace' : 'Upload'}
+                            <input
+                              type="file"
+                              accept="audio/*"
+                              className="visually-hidden"
+                              onChange={(e) => handleAudioUpload(e, item.id)}
+                            />
+                          </label>
+                          {custom && (
+                            <button
+                              type="button"
+                              onClick={() => handleClearCustomAudio(item.id)}
+                              className="btn btn-ghost btn-sm"
+                            >
+                              Reset
+                            </button>
+                          )}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
               </div>
             </>
           )}
 
-          {/* TAB 4: SYSTEM & STARTUP */}
           {activeTab === 'system' && (
             <>
-              {/* Start With Windows */}
-              <div className="setting-box">
-                <div className="setting-box-row">
-                  <div>
-                    <span className="setting-title">Start automatically with Windows</span>
-                    <p className="setting-desc">Runs quietly in your system tray when Windows boots up.</p>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={settings.startWithWindows}
-                    onChange={async (e) => {
-                      const checked = e.target.checked;
-                      if (window.electronAPI?.setLoginItemSettings) {
-                        await window.electronAPI.setLoginItemSettings(checked);
-                      }
-                      onUpdateSettings({ startWithWindows: checked });
-                    }}
-                  />
-                </div>
-              </div>
+              <ToggleSetting
+                title="Start with Windows"
+                description="Runs quietly in the system tray after you sign in."
+                checked={settings.startWithWindows}
+                onChange={async (e) => {
+                  const checked = e.target.checked;
+                  if (window.electronAPI?.setLoginItemSettings) {
+                    await window.electronAPI.setLoginItemSettings(checked);
+                  }
+                  onUpdateSettings({ startWithWindows: checked });
+                }}
+              />
 
-              {/* Pause When Idle */}
-              <div className="setting-box">
-                <div className="setting-box-row">
-                  <div>
-                    <span className="setting-title">Pause timer when away / idle (over 60s)</span>
-                    <p className="setting-desc">Pauses countdown while your computer is locked or unattended.</p>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={settings.pauseWhenIdle}
-                    onChange={(e) => onUpdateSettings({ pauseWhenIdle: e.target.checked })}
-                  />
-                </div>
-              </div>
+              <ToggleSetting
+                title="Pause when away"
+                description="Holds the countdown while the computer is locked or untouched for 5 minutes."
+                checked={settings.pauseWhenIdle}
+                onChange={(e) => onUpdateSettings({ pauseWhenIdle: e.target.checked })}
+              />
             </>
           )}
 
-          {/* TAB 5: STATS & STREAK */}
           {activeTab === 'stats' && (
             <>
-              <div className="grid grid-cols-3 gap-3">
-                <div className="p-4 rounded-2xl bg-sky-50 border border-sky-200 text-center space-y-1">
-                  <div className="text-2xl font-black text-sky-600">
-                    {stats?.drinksToday || 0} 💧
-                  </div>
-                  <div className="text-xs font-bold text-slate-700">Drinks Today</div>
+              <div className="stats">
+                <div className="stat">
+                  <span className="stat-value">{stats?.drinksToday || 0}</span>
+                  <span className="stat-label">Drinks today</span>
                 </div>
-
-                <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-center space-y-1">
-                  <div className="text-2xl font-black text-rose-600">
-                    {stats?.remindersToday || 0} 🕷️
-                  </div>
-                  <div className="text-xs font-bold text-slate-700">Reminders</div>
+                <div className="stat">
+                  <span className="stat-value">{stats?.remindersToday || 0}</span>
+                  <span className="stat-label">Reminders today</span>
                 </div>
-
-                <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-center space-y-1">
-                  <div className="text-2xl font-black text-amber-600">
-                    {stats?.streakDays || 1} 🔥
-                  </div>
-                  <div className="text-xs font-bold text-slate-700">Day Streak</div>
+                <div className="stat">
+                  <span className="stat-value">{stats?.streakDays || 1}</span>
+                  <span className="stat-label">Day streak</span>
                 </div>
               </div>
 
-              <div className="pt-2 flex justify-end">
-                <button
-                  onClick={onResetStats}
-                  className="btn-secondary"
-                >
-                  <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
-                  <span>Reset Today's Stats</span>
+              <div className="row-end">
+                <button type="button" onClick={onResetStats} className="btn btn-secondary btn-sm">
+                  Reset today's stats
                 </button>
               </div>
             </>
@@ -475,12 +360,8 @@ export default function SettingsModal({
 
         {/* Footer */}
         <div className="modal-footer">
-          <button
-            onClick={onClose}
-            className="btn-primary"
-          >
-            <Check className="w-4 h-4 stroke-[3]" />
-            <span>Done</span>
+          <button type="button" onClick={onClose} className="btn btn-primary">
+            Done
           </button>
         </div>
       </div>

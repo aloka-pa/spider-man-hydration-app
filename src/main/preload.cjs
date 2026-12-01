@@ -1,5 +1,13 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+// Registers a listener and returns a function that removes it,
+// so the renderer can subscribe once and clean up without leaking listeners.
+function subscribe(channel, handler) {
+  const listener = (_event, ...args) => handler(...args);
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
+}
+
 contextBridge.exposeInMainWorld('electronAPI', {
   // Settings & Storage IPC
   getSettings: () => ipcRenderer.invoke('get-settings'),
@@ -13,33 +21,23 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setIgnoreMouseEvents: (ignore, options) => {
     ipcRenderer.send('set-ignore-mouse-events', ignore, options);
   },
+  // 'compact' shrinks the window to the countdown pill; 'full' restores the full overlay
+  setOverlayMode: (mode, size) => {
+    ipcRenderer.send('set-overlay-mode', mode, size);
+  },
+  // Moves the pill (and the compact window) while it is dragged
+  setPillPosition: (position) => {
+    ipcRenderer.send('set-pill-position', position);
+  },
   closeApp: () => {
     ipcRenderer.send('close-app');
   },
 
-  // Event Listeners from Main Process / System Tray
-  onTriggerReminder: (callback) => {
-    ipcRenderer.on('trigger-reminder', (_event, forcedAnim) => callback(forcedAnim));
-  },
-  onOpenSettings: (callback) => {
-    ipcRenderer.on('open-settings', () => callback());
-  },
-  onDrinkWater: (callback) => {
-    ipcRenderer.on('action-drink', () => callback());
-  },
-  onSnoozeReminder: (callback) => {
-    ipcRenderer.on('action-snooze', () => callback());
-  },
-  onIdleStatus: (callback) => {
-    ipcRenderer.on('idle-status', (_event, idleSec) => callback(idleSec));
-  },
-  onPowerSuspend: (callback) => {
-    ipcRenderer.on('power-suspend', () => callback());
-  },
-  onPowerResume: (callback) => {
-    ipcRenderer.on('power-resume', () => callback());
-  },
-  onTogglePause: (callback) => {
-    ipcRenderer.on('toggle-pause', (_event, isPaused) => callback(isPaused));
-  },
+  // Event Listeners from Main Process / System Tray (each returns an unsubscribe function)
+  onTriggerReminder: (callback) => subscribe('trigger-reminder', (forcedAnim) => callback(forcedAnim)),
+  onOpenSettings: (callback) => subscribe('open-settings', () => callback()),
+  onDrinkWater: (callback) => subscribe('action-drink', () => callback()),
+  onSnoozeReminder: (callback) => subscribe('action-snooze', () => callback()),
+  onPresenceStatus: (callback) => subscribe('presence-status', (state) => callback(state)),
+  onTogglePause: (callback) => subscribe('toggle-pause', (paused) => callback(paused)),
 });

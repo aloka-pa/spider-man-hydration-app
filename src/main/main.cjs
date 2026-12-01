@@ -4,8 +4,23 @@ const fs = require('fs');
 
 let mainWindow = null;
 let tray = null;
-let idleCheckInterval = null;
+let presenceCheckInterval = null;
 let isPaused = false;
+
+// Overlay window mode: 'compact' (only the countdown pill) or 'full' (Spider-Man / dialogs visible).
+// Starts 'full' so the welcome entrance has room; the renderer switches modes from then on.
+let overlayMode = 'full';
+let compactSize = { width: 240, height: 56 };
+// Where the user dragged the pill, relative to the work area's top-left corner
+let pillPosition = { x: 0, y: 0 };
+
+// System presence: 'active' | 'idle' | 'locked' | 'suspended'.
+// Sent to the renderer only when it changes, so there is no IPC traffic while you work.
+const IDLE_THRESHOLD_SECONDS = 300;
+const PRESENCE_CHECK_MS = 10000;
+let presence = 'active';
+let isSuspended = false;
+let isLocked = false;
 
 const isDev = process.env.NODE_ENV !== 'production' && !app.isPackaged;
 
@@ -100,15 +115,45 @@ if (!gotTheLock) {
   });
 }
 
+// Overlay Window Sizing
+// While Spider-Man is hidden the window shrinks to the countdown pill in the top-left corner,
+// so Windows no longer composites a full-screen transparent layer all day.
+function getOverlayBounds(mode) {
+  const area = screen.getPrimaryDisplay().workArea;
+  if (mode === 'compact') {
+    const width = Math.min(area.width, Math.max(80, Math.ceil(compactSize.width)));
+    const height = Math.min(area.height, Math.max(32, Math.ceil(compactSize.height)));
+    // Keep the pill on screen even if the resolution or taskbar changed since it was placed
+    const x = Math.round(Math.min(Math.max(0, pillPosition.x), area.width - width));
+    const y = Math.round(Math.min(Math.max(0, pillPosition.y), area.height - height));
+    return { x: area.x + x, y: area.y + y, width, height };
+  }
+  return { x: area.x, y: area.y, width: area.width, height: area.height };
+}
+
+function applyOverlayBounds() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const target = getOverlayBounds(overlayMode);
+  const current = mainWindow.getBounds();
+  if (
+    current.x === target.x &&
+    current.y === target.y &&
+    current.width === target.width &&
+    current.height === target.height
+  ) {
+    return;
+  }
+  mainWindow.setBounds(target, false);
+}
+
 function createOverlayWindow() {
-  const primaryDisplay = screen.getPrimaryDisplay();
-  const { width, height } = primaryDisplay.workAreaSize;
+  const { x, y, width, height } = getOverlayBounds('full');
 
   mainWindow = new BrowserWindow({
-    width: width,
-    height: height,
-    x: 0,
-    y: 0,
+    width,
+    height,
+    x,
+    y,
     transparent: true,
     frame: false,
     alwaysOnTop: true,
@@ -121,7 +166,9 @@ function createOverlayWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       nodeIntegration: false,
       contextIsolation: true,
-      backgroundThrottling: false, // Ensure timer ticks smoothly in background
+      // Keeps the reminder punctual. The renderer now wakes about once a minute
+      // instead of every second, so leaving throttling off costs almost nothing.
+      backgroundThrottling: false,
     },
   });
 
@@ -146,6 +193,9 @@ function createOverlayWindow() {
 
   mainWindow.webContents.on('did-finish-load', () => {
     log('Main window finished loading');
+    // Sync state the renderer may have missed (e.g. after a reload)
+    mainWindow.webContents.send('toggle-pause', isPaused);
+    mainWindow.webContents.send('presence-status', presence);
   });
 
   mainWindow.on('closed', () => {
@@ -158,29 +208,29 @@ function updateTrayMenu() {
   if (!tray) return;
 
   const contextMenu = Menu.buildFromTemplate([
-    { label: '🕷️ Spider-Man Hydration', enabled: false },
+    { label: 'Spider-Man Hydration', enabled: false },
     { type: 'separator' },
     {
-      label: '💧 Drink Water (+1 💧)',
+      label: 'Log a drink',
       click: () => {
         if (mainWindow) mainWindow.webContents.send('action-drink');
       },
     },
     {
-      label: '🕷️ Test Reminder',
+      label: 'Show reminder now',
       click: () => {
         if (mainWindow) mainWindow.webContents.send('trigger-reminder');
       },
     },
     {
-      label: '⚙️ Settings',
+      label: 'Settings',
       click: () => {
         if (mainWindow) mainWindow.webContents.send('open-settings');
       },
     },
     { type: 'separator' },
     {
-      label: isPaused ? '▶ Resume Reminders' : '⏸ Pause Reminders',
+      label: isPaused ? 'Resume reminders' : 'Pause reminders',
       click: () => {
         isPaused = !isPaused;
         log(`Hydration reminders ${isPaused ? 'paused' : 'resumed'}`);
@@ -190,7 +240,7 @@ function updateTrayMenu() {
     },
     { type: 'separator' },
     {
-      label: '🚪 Exit',
+      label: 'Exit',
       click: () => {
         log('User initiated exit from System Tray');
         app.quit();
@@ -211,8 +261,8 @@ function createTray() {
     // Vector fallback icon
     const svgIcon = `
       <svg width="32" height="32" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
-        <circle cx="16" cy="16" r="14" fill="#e11d48"/>
-        <ellipse cx="16" cy="16" rx="10" ry="12" fill="#dc2626"/>
+        <circle cx="16" cy="16" r="14" fill="#8a1c2b"/>
+        <ellipse cx="16" cy="16" rx="10" ry="12" fill="#6e1522"/>
         <path d="M 10 14 C 11 11 14 11 14 16 C 14 18 10 18 10 14 Z" fill="#ffffff" stroke="#0f172a" stroke-width="1.2"/>
         <path d="M 22 14 C 21 11 18 11 18 16 C 18 18 22 18 22 14 Z" fill="#ffffff" stroke="#0f172a" stroke-width="1.2"/>
       </svg>
@@ -221,7 +271,7 @@ function createTray() {
   }
 
   tray = new Tray(trayIcon);
-  tray.setToolTip('Spider-Man Hydration Reminder 🕷️💧');
+  tray.setToolTip('Spider-Man Hydration Reminder');
 
   updateTrayMenu();
 
@@ -232,32 +282,60 @@ function createTray() {
   log('System tray initialized');
 }
 
-// System Idle & Sleep/Wake Monitoring
-function startSystemMonitoring() {
-  if (idleCheckInterval) clearInterval(idleCheckInterval);
+// System Idle, Lock & Sleep/Wake Monitoring
+function computePresence() {
+  if (isSuspended) return 'suspended';
+  if (isLocked) return 'locked';
+  try {
+    const state = powerMonitor.getSystemIdleState(IDLE_THRESHOLD_SECONDS);
+    if (state === 'locked') return 'locked';
+    if (state === 'idle') return 'idle';
+  } catch (err) {}
+  return 'active';
+}
 
-  idleCheckInterval = setInterval(() => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      try {
-        const idleTime = powerMonitor.getSystemIdleTime();
-        mainWindow.webContents.send('idle-status', idleTime);
-      } catch (err) {}
-    }
-  }, 2000);
+function updatePresence() {
+  const next = computePresence();
+  if (next === presence) return;
+  presence = next;
+  log(`Presence changed: ${presence}`);
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('presence-status', presence);
+  }
+}
+
+function startSystemMonitoring() {
+  if (presenceCheckInterval) clearInterval(presenceCheckInterval);
+
+  // Cheap local check; IPC is only sent when the presence state actually changes.
+  presenceCheckInterval = setInterval(updatePresence, PRESENCE_CHECK_MS);
 
   powerMonitor.on('suspend', () => {
     log('System entered sleep/suspend. Pausing timers.');
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('power-suspend');
-    }
+    isSuspended = true;
+    updatePresence();
   });
 
   powerMonitor.on('resume', () => {
-    log('System resumed from sleep. Resuming timers cleanly.');
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('power-resume');
-    }
+    log('System resumed from sleep. Resuming timers.');
+    isSuspended = false;
+    updatePresence();
   });
+
+  powerMonitor.on('lock-screen', () => {
+    isLocked = true;
+    updatePresence();
+  });
+
+  powerMonitor.on('unlock-screen', () => {
+    isLocked = false;
+    updatePresence();
+  });
+
+  // Keep the overlay aligned when resolution, scaling or taskbar position changes
+  screen.on('display-metrics-changed', applyOverlayBounds);
+  screen.on('display-added', applyOverlayBounds);
+  screen.on('display-removed', applyOverlayBounds);
 }
 
 // IPC Handlers
@@ -308,6 +386,27 @@ ipcMain.on('set-ignore-mouse-events', (event, ignore, options) => {
   }
 });
 
+function isValidPoint(p) {
+  return p && Number.isFinite(p.x) && Number.isFinite(p.y);
+}
+
+ipcMain.on('set-overlay-mode', (_event, mode, size) => {
+  if (mode !== 'compact' && mode !== 'full') return;
+  if (mode === 'compact' && size && Number.isFinite(size.width) && Number.isFinite(size.height)) {
+    compactSize = { width: size.width, height: size.height };
+  }
+  if (isValidPoint(size)) pillPosition = { x: size.x, y: size.y };
+  overlayMode = mode;
+  applyOverlayBounds();
+});
+
+// Live updates while the pill is being dragged
+ipcMain.on('set-pill-position', (_event, position) => {
+  if (!isValidPoint(position)) return;
+  pillPosition = { x: position.x, y: position.y };
+  if (overlayMode === 'compact') applyOverlayBounds();
+});
+
 ipcMain.on('close-app', () => {
   log('Close app requested');
   app.quit();
@@ -338,7 +437,7 @@ if (gotTheLock) {
   });
 
   app.on('window-all-closed', () => {
-    if (idleCheckInterval) clearInterval(idleCheckInterval);
+    if (presenceCheckInterval) clearInterval(presenceCheckInterval);
     if (process.platform !== 'darwin') {
       app.quit();
     }

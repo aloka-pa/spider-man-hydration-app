@@ -1,4 +1,4 @@
-# 🕷️ Spider-Man Hydration Reminder (Production Desktop App)
+# Spider-Man Hydration Reminder (Production Desktop App)
 
 A production-ready Windows desktop hydration companion. An animated, photorealistic Spider-Man appears smoothly across your screen from different directions to remind you to stay hydrated while you work, without interrupting your workflow.
 
@@ -21,10 +21,12 @@ A production-ready Windows desktop hydration companion. An animated, photorealis
   - **Work Timer**: 25 min default (configurable 5–90 min).
   - **Post-Drink Timer**: 20 min default (configurable 5–60 min).
   - **Snooze Timer**: 5 min default (configurable 1–15 min).
-  - **Active Tracking**: Pauses countdown during system idle (> 60s) and computer sleep.
+  - **Active Tracking**: Pauses the countdown while the computer is asleep, locked, or untouched for 5 minutes.
+  - **Clock-Based Countdown**: The next reminder is stored as a timestamp, so the countdown stays accurate and the app only wakes about once a minute.
 - **Windows System Tray Companion**:
-  - Right-click menu with **💧 Drink Water**, **🕷️ Test Reminder**, **⚙️ Settings**, **⏸ Pause / Resume**, and **🚪 Exit**.
+  - Right-click menu with **Log a drink**, **Show reminder now**, **Settings**, **Pause / Resume reminders**, and **Exit**.
   - Closes to tray: closing the settings modal keeps the app running quietly in the background.
+  - While Spider-Man is hidden, the overlay window shrinks to the small countdown pill in the top-left corner.
 - **Auto-Start with Windows**: Toggleable Windows startup via `app.setLoginItemSettings`.
 - **Procedural Audio & Custom Sound Uploads**: High-fidelity Web Audio synthesis with support for custom MP3/WAV uploads stored in `userData`.
 - **Hydration Streak & Daily Stats**: Tracks glasses logged, reminders delivered, and daily streak.

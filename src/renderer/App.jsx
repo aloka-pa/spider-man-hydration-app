@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import confetti from 'canvas-confetti';
 import SpiderMan from './components/SpiderMan';
 import WebLine from './components/WebLine';
@@ -16,6 +16,15 @@ const STATES = {
   ACTION_REACTING: 'ACTION_REACTING',
   EXIT: 'EXIT',
 };
+
+const DEFAULT_QUOTE = 'Hey! Drink some water.';
+const MINUTE_MS = 60 * 1000;
+// Wait briefly before shrinking the window so back-to-back transitions don't flicker
+const COMPACT_DELAY_MS = 400;
+// Gap between the pill and the edge of its window/screen
+const PILL_INSET = 12;
+// Pointer travel needed before a press on the pill counts as a drag instead of a click
+const DRAG_THRESHOLD_PX = 4;
 
 const DEFAULT_SETTINGS = {
   reminderIntervalMinutes: 25,
@@ -51,20 +60,49 @@ function shuffleAssets(assets, lastAssetId = null) {
   return shuffled;
 }
 
+// "18 min" style label; rounds up so it never reads "0 min" before the reminder fires
+export function formatMinutes(ms) {
+  const minutes = Math.max(1, Math.ceil(ms / MINUTE_MS));
+  return `${minutes} min`;
+}
+
+// Keep only the screen-position utilities from an asset's container classes.
+// Layout direction is derived from the bubble placement instead.
+function positionClasses(containerClasses = '') {
+  return containerClasses
+    .split(/\s+/)
+    .filter((c) => /^-?(top|bottom|left|right|translate-x)-/.test(c))
+    .join(' ');
+}
+
+const LAYOUT_BY_PLACEMENT = {
+  left: 'flex-row-reverse items-center gap-3',
+  right: 'flex-row items-center gap-3',
+  below: 'flex-col items-center',
+  above: 'flex-col-reverse items-center',
+};
+
 export default function App() {
   const [appState, setAppState] = useState(STATES.IDLE_COUNTING);
+  const appStateRef = useRef(appState);
+  appStateRef.current = appState;
   const [currentAsset, setCurrentAsset] = useState(SPIDERMAN_ASSETS[0]);
-  const [currentQuote, setCurrentQuote] = useState("Hey! Drink some water 💧");
+  const [currentQuote, setCurrentQuote] = useState(DEFAULT_QUOTE);
   const [reactionText, setReactionText] = useState(null);
   const [reactionType, setReactionType] = useState(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
-  const [isPaused, setIsPaused] = useState(false);
+
+  // Pause sources are tracked separately so one can never clear another
+  // (previously waking from sleep also cleared a pause set from the tray).
+  const [userPaused, setUserPaused] = useState(false);
+  const [presence, setPresence] = useState('active'); // 'active' | 'idle' | 'locked' | 'suspended'
 
   // Consecutive snooze count to trigger cute concerned reactions
   const snoozeCountRef = useRef(0);
   const assetQueueRef = useRef([]);
   const lastAssetIdRef = useRef(null);
+  const pillRef = useRef(null);
 
   const [settings, setSettings] = useState(() => {
     try {
@@ -93,8 +131,30 @@ export default function App() {
     }
   });
 
-  const [remainingSeconds, setRemainingSeconds] = useState(settings.reminderIntervalMinutes * 60);
-  const [idleSeconds, setIdleSeconds] = useState(0);
+  // Clock-based countdown.
+  // While running, `dueAt` holds the timestamp of the next reminder and the remaining time is
+  // derived from the system clock. While stopped, `dueAt` is null and `remainingMs` holds the
+  // frozen remaining time. Nothing ticks every second.
+  const [timer, setTimer] = useState(() => ({
+    dueAt: null,
+    remainingMs: settings.reminderIntervalMinutes * MINUTE_MS,
+  }));
+  const [now, setNow] = useState(() => Date.now());
+
+  // Draggable pill. Position is the pill window's offset from the work area's top-left corner.
+  const [pillPos, setPillPos] = useState(() => settings.pillPosition || { x: 0, y: 0 });
+  const pillPosRef = useRef(pillPos);
+  pillPosRef.current = pillPos;
+  const [isCompactWindow, setIsCompactWindow] = useState(false);
+  const [isDraggingPill, setIsDraggingPill] = useState(false);
+  const dragRef = useRef(null);
+  const suppressPillClickRef = useRef(false);
+
+  const isAway =
+    presence === 'suspended' ||
+    (settings.pauseWhenIdle && (presence === 'idle' || presence === 'locked'));
+  const isRunning = appState === STATES.IDLE_COUNTING && !userPaused && !isAway;
+  const remainingMs = timer.dueAt !== null ? Math.max(0, timer.dueAt - now) : timer.remainingMs;
 
   // Load persistent settings from Electron backend on launch
   useEffect(() => {
@@ -105,6 +165,7 @@ export default function App() {
           if (backendSettings) {
             setSettings((prev) => ({ ...prev, ...backendSettings }));
             if (backendSettings.stats) setStats(backendSettings.stats);
+            if (backendSettings.pillPosition) setPillPos(backendSettings.pillPosition);
             if (backendSettings.firstLaunch) {
               setIsOnboardingOpen(true);
             }
@@ -121,7 +182,7 @@ export default function App() {
   }, [settings.enableSound, settings.volume]);
 
   // Persist settings handler
-  const handleUpdateSettings = (updates) => {
+  const handleUpdateSettings = useCallback((updates) => {
     setSettings((prev) => {
       const updated = { ...prev, ...updates };
       localStorage.setItem('spiderman_hydration_settings', JSON.stringify(updated));
@@ -130,22 +191,25 @@ export default function App() {
       }
       return updated;
     });
-  };
+  }, []);
 
   // Persist stats handler
-  const updateStats = useCallback((drinkDelta = 0, reminderDelta = 0) => {
-    setStats((prev) => {
-      const today = new Date().toDateString();
-      const updated = {
-        drinksToday: Math.max(0, prev.drinksToday + drinkDelta),
-        remindersToday: Math.max(0, prev.remindersToday + reminderDelta),
-        streakDays: prev.streakDays,
-        lastDate: today,
-      };
-      handleUpdateSettings({ stats: updated });
-      return updated;
-    });
-  }, []);
+  const updateStats = useCallback(
+    (drinkDelta = 0, reminderDelta = 0) => {
+      setStats((prev) => {
+        const today = new Date().toDateString();
+        const updated = {
+          drinksToday: Math.max(0, prev.drinksToday + drinkDelta),
+          remindersToday: Math.max(0, prev.remindersToday + reminderDelta),
+          streakDays: prev.streakDays,
+          lastDate: today,
+        };
+        handleUpdateSettings({ stats: updated });
+        return updated;
+      });
+    },
+    [handleUpdateSettings]
+  );
 
   const handleResetStats = () => {
     const fresh = {
@@ -157,6 +221,28 @@ export default function App() {
     setStats(fresh);
     handleUpdateSettings({ stats: fresh });
   };
+
+  // Restart the countdown with a new duration. The start/stop effect below
+  // resumes it as soon as the timer is allowed to run.
+  const resetTimer = useCallback((minutes) => {
+    setTimer({ dueAt: null, remainingMs: minutes * MINUTE_MS });
+    setNow(Date.now());
+  }, []);
+
+  // Start or freeze the countdown whenever its running condition changes
+  useEffect(() => {
+    if (isRunning && timer.dueAt === null) {
+      const t = Date.now();
+      setTimer((prev) => (prev.dueAt === null ? { dueAt: t + prev.remainingMs, remainingMs: prev.remainingMs } : prev));
+      setNow(t);
+    } else if (!isRunning && timer.dueAt !== null) {
+      const t = Date.now();
+      setTimer((prev) =>
+        prev.dueAt === null ? prev : { dueAt: null, remainingMs: Math.max(0, prev.dueAt - t) }
+      );
+      setNow(t);
+    }
+  }, [isRunning, timer.dueAt]);
 
   // Get next asset from shuffled queue (guarantees variety and no repeats)
   const getNextAsset = useCallback((forcedAssetId = null) => {
@@ -175,7 +261,9 @@ export default function App() {
   // Trigger Spider-Man appearance
   const triggerReminder = useCallback(
     (forcedAssetId = null) => {
-      if (appState !== STATES.IDLE_COUNTING) return;
+      // The ref guard blocks double triggers before React has re-rendered
+      if (appState !== STATES.IDLE_COUNTING || appStateRef.current !== STATES.IDLE_COUNTING) return;
+      appStateRef.current = STATES.ENTRANCE;
 
       const chosenAsset = getNextAsset(forcedAssetId);
       setCurrentAsset(chosenAsset);
@@ -185,7 +273,7 @@ export default function App() {
       if (snoozeCountRef.current >= 2) {
         quote = SNOOZE_REPEAT_QUOTES[Math.floor(Math.random() * SNOOZE_REPEAT_QUOTES.length)];
       } else {
-        const quotes = chosenAsset.quotes || ["Hey! Drink some water 💧"];
+        const quotes = chosenAsset.quotes || [DEFAULT_QUOTE];
         quote = quotes[Math.floor(Math.random() * quotes.length)];
       }
       setCurrentQuote(quote);
@@ -198,6 +286,8 @@ export default function App() {
         setTimeout(() => soundSynth.playWebSwing(), 180);
       }
 
+      // Restore the full-size overlay before the entrance renders
+      window.electronAPI?.setOverlayMode?.('full');
       setAppState(STATES.ENTRANCE);
       updateStats(0, 1);
 
@@ -221,55 +311,26 @@ export default function App() {
     [appState, getNextAsset, updateStats, settings.customSounds]
   );
 
-  // Electron IPC Listeners
-  useEffect(() => {
-    if (window.electronAPI) {
-      window.electronAPI.onTriggerReminder((forcedId) => triggerReminder(forcedId));
-      window.electronAPI.onOpenSettings(() => setIsSettingsOpen(true));
-      window.electronAPI.onDrinkWater(() => handleDrink());
-      window.electronAPI.onSnoozeReminder(() => handleSnooze());
-      window.electronAPI.onIdleStatus((idleSec) => setIdleSeconds(idleSec));
-      window.electronAPI.onTogglePause((paused) => setIsPaused(paused));
-      window.electronAPI.onPowerSuspend(() => setIsPaused(true));
-      window.electronAPI.onPowerResume(() => setIsPaused(false));
-    }
-  }, [triggerReminder]);
+  // Reminder due: show Spider-Man and queue the next regular interval
+  const handleDue = useCallback(() => {
+    triggerReminder();
+    resetTimer(settings.reminderIntervalMinutes);
+  }, [triggerReminder, resetTimer, settings.reminderIntervalMinutes]);
 
-  // Active Timer Tick Loop
-  useEffect(() => {
-    if (appState !== STATES.IDLE_COUNTING || isPaused) return;
-
-    const interval = setInterval(() => {
-      if (settings.pauseWhenIdle && idleSeconds > 60) {
-        return;
-      }
-
-      setRemainingSeconds((prev) => {
-        if (prev <= 1) {
-          triggerReminder();
-          return settings.reminderIntervalMinutes * 60;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [
-    appState,
-    isPaused,
-    idleSeconds,
-    settings.pauseWhenIdle,
-    settings.reminderIntervalMinutes,
-    triggerReminder,
-  ]);
-
-  // "💧 I DRANK" Action
+  // "I drank water" action. From the tray it also works while Spider-Man is hidden.
   const handleDrink = () => {
+    if (appState === STATES.IDLE_COUNTING) {
+      updateStats(1, 0);
+      snoozeCountRef.current = 0;
+      soundSynth.playDrinkSuccess(settings.customSounds?.drink?.data);
+      resetTimer(settings.afterDrinkMinutes);
+      return;
+    }
     if (appState !== STATES.REMINDER_VISIBLE) return;
 
     setAppState(STATES.ACTION_REACTING);
     setReactionType('drink');
-    setReactionText(currentAsset.drinkReaction || "That's my human! Stay hydrated 💧🕷️");
+    setReactionText(currentAsset.drinkReaction || "That's my human! Stay hydrated.");
 
     soundSynth.playDrinkSuccess(settings.customSounds?.drink?.data);
     try {
@@ -277,7 +338,8 @@ export default function App() {
         particleCount: 50,
         spread: 60,
         origin: { x: 0.82, y: 0.4 },
-        colors: ['#38bdf8', '#0284c7', '#e11d48', '#ffffff'],
+        colors: ['#8a1c2b', '#b23345', '#e8dfe0', '#ffffff'],
+        disableForReducedMotion: true,
       });
     } catch {}
 
@@ -291,18 +353,18 @@ export default function App() {
 
       setTimeout(() => {
         setAppState(STATES.IDLE_COUNTING);
-        setRemainingSeconds(settings.afterDrinkMinutes * 60);
+        resetTimer(settings.afterDrinkMinutes);
       }, 750);
     }, 1600);
   };
 
-  // "😴 Snooze 5 min" Action
+  // "Snooze" action
   const handleSnooze = () => {
     if (appState !== STATES.REMINDER_VISIBLE) return;
 
     setAppState(STATES.ACTION_REACTING);
     setReactionType('snooze');
-    setReactionText(currentAsset.snoozeReaction || "Fine... 5 more minutes. 😑");
+    setReactionText(currentAsset.snoozeReaction || `Fine... ${settings.snoozeMinutes} more minutes.`);
 
     soundSynth.playSnooze(settings.customSounds?.snooze?.data);
     snoozeCountRef.current += 1;
@@ -314,17 +376,60 @@ export default function App() {
 
       setTimeout(() => {
         setAppState(STATES.IDLE_COUNTING);
-        setRemainingSeconds(settings.snoozeMinutes * 60);
+        resetTimer(settings.snoozeMinutes);
       }, 750);
     }, 1300);
   };
+
+  // Latest handlers for long-lived subscriptions (IPC, scheduled timeouts),
+  // so they never run stale closures.
+  const handlersRef = useRef({});
+  handlersRef.current = { triggerReminder, handleDrink, handleSnooze, handleDue };
+
+  // Electron IPC listeners: registered once and removed on unmount.
+  // Previously they were re-added on every state change and never removed.
+  useEffect(() => {
+    const api = window.electronAPI;
+    if (!api) return undefined;
+    const unsubscribers = [
+      api.onTriggerReminder?.((forcedId) => handlersRef.current.triggerReminder(forcedId)),
+      api.onOpenSettings?.(() => setIsSettingsOpen(true)),
+      api.onDrinkWater?.(() => handlersRef.current.handleDrink()),
+      api.onSnoozeReminder?.(() => handlersRef.current.handleSnooze()),
+      api.onPresenceStatus?.((state) => setPresence(state || 'active')),
+      api.onTogglePause?.((paused) => setUserPaused(!!paused)),
+    ];
+    return () => unsubscribers.forEach((off) => typeof off === 'function' && off());
+  }, []);
+
+  // Countdown scheduler: wakes only when the displayed minute changes or the reminder is due
+  useEffect(() => {
+    if (timer.dueAt === null) return undefined;
+    const dueAt = timer.dueAt;
+    let timeoutId;
+
+    const tick = () => {
+      const t = Date.now();
+      const remaining = dueAt - t;
+      if (remaining <= 0) {
+        handlersRef.current.handleDue();
+        return;
+      }
+      setNow(t);
+      const untilLabelChanges = remaining % MINUTE_MS || MINUTE_MS;
+      timeoutId = setTimeout(tick, Math.min(remaining, untilLabelChanges) + 50);
+    };
+
+    tick();
+    return () => clearTimeout(timeoutId);
+  }, [timer.dueAt]);
 
   // Instant Test Trigger from Settings Modal
   const handleTriggerTestEntrance = (assetId) => {
     setIsSettingsOpen(false);
     setAppState(STATES.IDLE_COUNTING);
     setTimeout(() => {
-      triggerReminder(assetId);
+      handlersRef.current.triggerReminder(assetId);
     }, 150);
   };
 
@@ -338,6 +443,8 @@ export default function App() {
   };
 
   const handleMouseLeaveInteractive = () => {
+    // Keep receiving mouse events while the pill is being dragged
+    if (dragRef.current) return;
     if (!isAnyModalOpen && window.electronAPI?.setIgnoreMouseEvents) {
       window.electronAPI.setIgnoreMouseEvents(true, { forward: true });
     }
@@ -354,20 +461,126 @@ export default function App() {
   // Initial welcome entrance on startup
   useEffect(() => {
     const welcomeTimer = setTimeout(() => {
-      triggerReminder('hanging-tasm');
+      handlersRef.current.triggerReminder('hanging-tasm');
     }, 800);
     return () => clearTimeout(welcomeTimer);
   }, []);
 
   const isVisible = appState !== STATES.IDLE_COUNTING;
 
-  // Format countdown
-  const formatCountdown = (totalSeconds) => {
-    if (totalSeconds <= 0) return '00:00';
-    const m = Math.floor(totalSeconds / 60);
-    const s = totalSeconds % 60;
-    return `${m}:${s < 10 ? '0' : ''}${s}`;
+  // Countdown pill status
+  let pillValue;
+  let pillTone = '';
+  if (userPaused) {
+    pillValue = 'Paused';
+    pillTone = 'is-muted';
+  } else if (appState !== STATES.IDLE_COUNTING) {
+    pillValue = 'Now';
+    pillTone = 'is-accent';
+  } else if (isAway) {
+    pillValue = presence === 'suspended' ? 'Paused' : 'Away';
+    pillTone = 'is-muted';
+  } else {
+    pillValue = formatMinutes(remainingMs);
+  }
+
+  const pillTitle = userPaused
+    ? 'Reminders are paused from the tray menu'
+    : isAway
+      ? 'Countdown paused while you are away from the computer'
+      : 'Show the reminder now';
+
+  // Shrink the window to the pill while Spider-Man and dialogs are hidden
+  const needsFullWindow = isVisible || isAnyModalOpen;
+  useLayoutEffect(() => {
+    const api = window.electronAPI;
+    if (!api?.setOverlayMode) return undefined;
+    if (needsFullWindow) {
+      api.setOverlayMode('full');
+      setIsCompactWindow(false);
+      return undefined;
+    }
+    const id = setTimeout(() => {
+      const rect = pillRef.current?.getBoundingClientRect();
+      const pos = pillPosRef.current;
+      api.setOverlayMode(
+        'compact',
+        rect
+          ? { width: rect.width + PILL_INSET * 2, height: rect.height + PILL_INSET * 2, x: pos.x, y: pos.y }
+          : { x: pos.x, y: pos.y }
+      );
+      setIsCompactWindow(true);
+    }, COMPACT_DELAY_MS);
+    return () => clearTimeout(id);
+  }, [needsFullWindow, pillValue]);
+
+  // Keep the pill fully on screen
+  const clampPillPosition = (pos) => {
+    const rect = pillRef.current?.getBoundingClientRect();
+    const width = (rect?.width || 180) + PILL_INSET * 2;
+    const height = (rect?.height || 32) + PILL_INSET * 2;
+    // In Electron the full overlay matches the work area; in a plain browser use the viewport
+    const areaWidth = window.electronAPI ? window.screen.availWidth : window.innerWidth;
+    const areaHeight = window.electronAPI ? window.screen.availHeight : window.innerHeight;
+    return {
+      x: Math.round(Math.min(Math.max(0, pos.x), Math.max(0, areaWidth - width))),
+      y: Math.round(Math.min(Math.max(0, pos.y), Math.max(0, areaHeight - height))),
+    };
   };
+
+  // Drag the pill anywhere on screen. A short press without movement is still a click.
+  const handlePillMouseDown = (e) => {
+    if (e.button !== 0) return;
+    dragRef.current = { startX: e.screenX, startY: e.screenY, origin: pillPosRef.current, moved: false };
+
+    const onMove = (ev) => {
+      const drag = dragRef.current;
+      if (!drag) return;
+      if (ev.buttons === 0) {
+        onUp();
+        return;
+      }
+      const dx = ev.screenX - drag.startX;
+      const dy = ev.screenY - drag.startY;
+      if (!drag.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
+      if (!drag.moved) {
+        drag.moved = true;
+        setIsDraggingPill(true);
+      }
+      const next = clampPillPosition({ x: drag.origin.x + dx, y: drag.origin.y + dy });
+      pillPosRef.current = next;
+      setPillPos(next);
+      window.electronAPI?.setPillPosition?.(next);
+    };
+
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      const drag = dragRef.current;
+      dragRef.current = null;
+      if (!drag?.moved) return;
+      setIsDraggingPill(false);
+      handleUpdateSettings({ pillPosition: pillPosRef.current });
+      // Swallow the click that follows this mouseup; reset in case no click arrives
+      suppressPillClickRef.current = true;
+      setTimeout(() => {
+        suppressPillClickRef.current = false;
+      }, 0);
+    };
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
+  const handlePillClickCapture = (e) => {
+    if (suppressPillClickRef.current) {
+      suppressPillClickRef.current = false;
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  };
+
+  const pillOffset = isCompactWindow ? { x: 0, y: 0 } : pillPos;
 
   // Dynamic animation class based on state and asset
   const getAnimationClass = () => {
@@ -380,49 +593,48 @@ export default function App() {
     return '';
   };
 
+  const placement = currentAsset.bubble.placement;
+
   return (
     <div className="overlay-viewport relative select-none">
-      {/* Floating Companion Pill with Countdown & Settings */}
+      {/* Countdown pill */}
       {!isAnyModalOpen && (
         <div
-          className="absolute top-3 right-5 interactive transition-all duration-300 z-30"
+          ref={pillRef}
+          className={`pill interactive ${isDraggingPill ? 'is-dragging' : ''}`}
+          style={{ left: PILL_INSET + pillOffset.x, top: PILL_INSET + pillOffset.y }}
+          title="Drag to move"
+          onMouseDown={handlePillMouseDown}
+          onClickCapture={handlePillClickCapture}
           onMouseEnter={handleMouseEnterInteractive}
           onMouseLeave={handleMouseLeaveInteractive}
         >
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border border-rose-500/20 shadow-lg shadow-black/10 hover:shadow-rose-500/20 hover:scale-105 transition-all text-xs font-bold text-slate-700 dark:text-slate-200">
-            <button
-              onClick={() => triggerReminder()}
-              title="Click to summon Spider-Man!"
-              className="flex items-center gap-1.5 hover:text-rose-600 transition-colors"
-            >
-              <span className="text-sm">🕷️</span>
-              {isPaused ? (
-                <span className="text-amber-500 text-[11px] font-semibold">Paused</span>
-              ) : (
-                <span className="text-sky-600 dark:text-sky-400 font-mono">
-                  {formatCountdown(remainingSeconds)}
-                </span>
-              )}
-            </button>
-            <div className="w-[1px] h-3 bg-slate-300 dark:bg-slate-700" />
-            <button
-              onClick={() => setIsSettingsOpen(true)}
-              title="Settings & Stats"
-              className="hover:text-rose-500 transition-colors p-0.5"
-            >
-              ⚙️
-            </button>
-          </div>
+          <button
+            type="button"
+            className="pill-status"
+            onClick={() => triggerReminder()}
+            title={pillTitle}
+          >
+            <span className="pill-label">Next</span>
+            <span className={`pill-value ${pillTone}`}>{pillValue}</span>
+          </button>
+          <span className="pill-divider" aria-hidden="true" />
+          <button
+            type="button"
+            className="pill-action"
+            onClick={() => setIsSettingsOpen(true)}
+            title="Settings and stats"
+          >
+            Settings
+          </button>
         </div>
       )}
 
       {/* Spider-Man Character & Speech Bubble Overlay */}
       {isVisible && (
         <div
-          className={`absolute flex transition-all duration-200 z-40 ${
-            currentAsset.bubble.placement === 'left' ? 'flex-row-reverse items-center gap-3' :
-            currentAsset.bubble.placement === 'right' ? 'flex-row items-center gap-3' :
-            currentAsset.containerClasses
+          className={`absolute flex z-40 ${positionClasses(currentAsset.containerClasses)} ${
+            LAYOUT_BY_PLACEMENT[placement] || LAYOUT_BY_PLACEMENT.below
           } ${getAnimationClass()}`}
           style={{
             transformOrigin: currentAsset.naturalPose === 'vertical-hang' ? 'top center' : 'center center',
@@ -443,7 +655,7 @@ export default function App() {
           {/* Realistic Spider-Man Character */}
           <div
             className={`relative z-20 flex justify-center interactive cursor-pointer ${
-              appState === STATES.REMINDER_VISIBLE ? (currentAsset.idleMotionClass || 'animate-breathe') : ''
+              appState === STATES.REMINDER_VISIBLE ? currentAsset.idleMotionClass || 'animate-breathe' : ''
             }`}
             onMouseEnter={handleMouseEnterInteractive}
             onMouseLeave={handleMouseLeaveInteractive}
@@ -473,7 +685,6 @@ export default function App() {
                 onOpenSettings={() => setIsSettingsOpen(true)}
                 snoozeDuration={settings.snoozeMinutes}
                 isDarkMode={settings.isDarkMode}
-                placement={currentAsset.bubble.placement}
                 pointerDirection={currentAsset.bubble.pointerDirection}
               />
             </div>
@@ -482,10 +693,7 @@ export default function App() {
       )}
 
       {/* Settings & Stats Modal */}
-      <div
-        onMouseEnter={handleMouseEnterInteractive}
-        onMouseLeave={handleMouseLeaveInteractive}
-      >
+      <div onMouseEnter={handleMouseEnterInteractive} onMouseLeave={handleMouseLeaveInteractive}>
         <SettingsModal
           isOpen={isSettingsOpen}
           onClose={() => setIsSettingsOpen(false)}
@@ -494,8 +702,7 @@ export default function App() {
           stats={stats}
           onResetStats={handleResetStats}
           onTriggerTestEntrance={handleTriggerTestEntrance}
-          nextReminderInSeconds={remainingSeconds}
-          idleSeconds={idleSeconds}
+          nextReminderLabel={pillValue}
         />
 
         <OnboardingModal

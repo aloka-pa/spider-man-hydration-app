@@ -31,13 +31,13 @@ export const SPIDERMAN_ASSETS = [
       pointerDirection: 'top',
     },
     quotes: [
-      "Hey... did you drink water? 👀",
-      "Hydration check! 🕷️💧",
+      "Hey... did you drink water?",
+      "Hydration check!",
       "Spider-Man says: HYDRATE.",
       "Your friendly neighborhood hydration reminder."
     ],
-    drinkReaction: "Yesss! 💧 Nice job!",
-    snoozeReaction: "Fine... I'll be back in 5 minutes. 😑",
+    drinkReaction: "Yesss! Nice job!",
+    snoozeReaction: "Fine... I'll be back in 5 minutes.",
   },
 
   // 2. REALISTIC STANDING ARMS CROSSED (MCU Homecoming Suit)
@@ -61,11 +61,11 @@ export const SPIDERMAN_ASSETS = [
     },
     quotes: [
       "You forgot something... WATER.",
-      "Standing by until you take a sip 💧",
+      "Standing by until you take a sip.",
       "I'm keeping my spider-eyes on you: Drink water!",
       "Even superheroes take regular hydration breaks."
     ],
-    drinkReaction: "That's my human! Stay hydrated 💧🕷️",
+    drinkReaction: "That's my human! Stay hydrated!",
     snoozeReaction: "5 more minutes on the clock... don't forget!",
   },
 
@@ -91,12 +91,12 @@ export const SPIDERMAN_ASSETS = [
       pointerDirection: 'right',
     },
     quotes: [
-      "Caught you working again! 💧",
+      "Caught you working again!",
       "Swung across the city just to make sure you drink water.",
-      "THWIP! Hydration check incoming! 🕷️⚡",
+      "THWIP! Hydration check incoming!",
       "Web-fluid is ready, but what about your water glass?"
     ],
-    drinkReaction: "Awesome! Catch ya on the next swing! 🕸️✨",
+    drinkReaction: "Awesome! Catch ya on the next swing!",
     snoozeReaction: "Snoozing? Okay, swinging back in 5 mins!",
   },
 
@@ -120,13 +120,13 @@ export const SPIDERMAN_ASSETS = [
       pointerDirection: 'bottom',
     },
     quotes: [
-      "Water. Now. 🕷️",
+      "Water. Now.",
       "Perched right here until I see that water bottle go up!",
-      "Hydration level check: Time for a refill. 💧",
+      "Hydration level check: Time for a refill.",
       "Just landed to remind you: Take a big gulp."
     ],
-    drinkReaction: "Good job! Stay sharp, web-friend. 💧",
-    snoozeReaction: "Fine... 5 minutes. I'm watching you! 😑",
+    drinkReaction: "Good job! Stay sharp, web-friend.",
+    snoozeReaction: "Fine... 5 minutes. I'm watching you!",
   },
 
   // 5. SIDE WALL CLING / LEAP (MCU Suit)
@@ -150,12 +150,12 @@ export const SPIDERMAN_ASSETS = [
     },
     quotes: [
       "Did you drink water?",
-      "Hey... did you drink water? 👀",
-      "I see you... and that empty glass. 💧",
+      "Hey... did you drink water?",
+      "I see you... and that empty glass.",
       "Clung to your screen until you take a sip!"
     ],
-    drinkReaction: "Boom! 100% superhero fuel unlocked! ⚡",
-    snoozeReaction: "5 minutes! Don't make me crawl back over here! 🕷️",
+    drinkReaction: "Boom! 100% superhero fuel unlocked!",
+    snoozeReaction: "5 minutes! Don't make me crawl back over here!",
   },
 
   // 6. MCU HOMECOMING HANGING UPSIDE-DOWN ON WEB
@@ -179,12 +179,12 @@ export const SPIDERMAN_ASSETS = [
       pointerDirection: 'top',
     },
     quotes: [
-      "Hey! Peter Parker here: Drink some water 💧",
-      "Dropping in for a quick hydration check! 🕷️",
-      "Great power comes with great hydration responsibility. 💧"
+      "Hey! Peter Parker here: Drink some water.",
+      "Dropping in for a quick hydration check!",
+      "Great power comes with great hydration responsibility."
     ],
-    drinkReaction: "Yesss! 💧 That's what I like to see!",
-    snoozeReaction: "Alright, 5 minutes on the clock! 😑",
+    drinkReaction: "Yesss! That's what I like to see!",
+    snoozeReaction: "Alright, 5 minutes on the clock!",
   },
 
   // 7. COMIC UPSIDE-DOWN HANGING (Stylized Mask)
@@ -208,19 +208,19 @@ export const SPIDERMAN_ASSETS = [
       pointerDirection: 'top',
     },
     quotes: [
-      "Ceiling check: Glug glug time! 💧",
-      "Come on... just drink some water 😭",
-      "Stay hydrated, stay awesome! 🕷️✨"
+      "Ceiling check: Glug glug time!",
+      "Come on... just drink some water.",
+      "Stay hydrated, stay awesome!"
     ],
-    drinkReaction: "Nice! Peter Parker approves this sip. 🕸️✨",
-    snoozeReaction: "Fine... I'll be right back down in 5. 😑",
+    drinkReaction: "Nice! Peter Parker approves this sip.",
+    snoozeReaction: "Fine... I'll be right back down in 5.",
   }
 ];
 
 export const SNOOZE_REPEAT_QUOTES = [
-  "You STILL haven't had water? 😭",
-  "Hey... did you drink water? 👀",
-  "Second hydration check! Time to drink 💧",
+  "You STILL haven't had water?",
+  "Hey... did you drink water?",
+  "Second hydration check! Time to drink.",
   "Come on, just one big gulp!",
-  "I'm keeping my spider-eyes on you... WATER! 🕷️"
+  "I'm keeping my spider-eyes on you... WATER!"
 ];
