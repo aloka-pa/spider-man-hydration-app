@@ -198,7 +198,13 @@ function createOverlayWindow() {
     mainWindow.webContents.send('presence-status', presence);
   });
 
+  // Start click-through; the hit test below re-enables clicks over Spider-Man and the pill
+  mouseCaptured = false;
+  mainWindow.setIgnoreMouseEvents(true, { forward: true });
+  updateMouseHandling();
+
   mainWindow.on('closed', () => {
+    stopHitTesting();
     mainWindow = null;
   });
 }
@@ -382,15 +388,64 @@ ipcMain.handle('save-custom-audio', (_event, soundType, base64Data, extension) =
   }
 });
 
-ipcMain.on('set-ignore-mouse-events', (event, ignore, options) => {
-  const win = BrowserWindow.fromWebContents(event.sender);
-  if (win) {
-    if (ignore) {
-      win.setIgnoreMouseEvents(true, { forward: true, ...options });
-    } else {
-      win.setIgnoreMouseEvents(false);
-    }
+// Click-through control
+// The overlay lets clicks pass through to the desktop except over Spider-Man, the bubble,
+// the pill and dialogs. Electron's `forward` option is supposed to deliver mouse movement
+// to a click-through window so the page can opt back in, but on Windows it depends on a
+// Chromium helper window that is often not created, leaving everything unclickable.
+// So the main process decides instead:
+//  - compact mode: the window is just the pill, so it always accepts clicks;
+//  - full mode: the cursor is checked every HIT_TEST_MS and the page reports whether
+//    something clickable is under it. This only runs while Spider-Man or a dialog is up.
+const HIT_TEST_MS = 50;
+let mouseCaptured = false;
+let hitTestInterval = null;
+
+function setMouseCaptured(capture) {
+  if (!mainWindow || mainWindow.isDestroyed() || capture === mouseCaptured) return;
+  mouseCaptured = capture;
+  if (capture) {
+    mainWindow.setIgnoreMouseEvents(false);
+  } else {
+    mainWindow.setIgnoreMouseEvents(true, { forward: true });
   }
+}
+
+function hitTestCursor() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const cursor = screen.getCursorScreenPoint();
+  const bounds = mainWindow.getBounds();
+  const x = cursor.x - bounds.x;
+  const y = cursor.y - bounds.y;
+  if (x < 0 || y < 0 || x >= bounds.width || y >= bounds.height) {
+    setMouseCaptured(false);
+    return;
+  }
+  mainWindow.webContents.send('hit-test', { x, y });
+}
+
+function stopHitTesting() {
+  if (hitTestInterval) clearInterval(hitTestInterval);
+  hitTestInterval = null;
+}
+
+function updateMouseHandling() {
+  if (overlayMode === 'compact') {
+    stopHitTesting();
+    setMouseCaptured(true);
+  } else if (!hitTestInterval) {
+    hitTestInterval = setInterval(hitTestCursor, HIT_TEST_MS);
+  }
+}
+
+ipcMain.on('hit-test-result', (_event, overClickable) => {
+  if (overlayMode === 'full') setMouseCaptured(!!overClickable);
+});
+
+// Direct requests from the page (e.g. while a dialog is open). In compact mode the
+// window stays clickable regardless.
+ipcMain.on('set-ignore-mouse-events', (_event, ignore) => {
+  setMouseCaptured(overlayMode === 'compact' ? true : !ignore);
 });
 
 function isValidPoint(p) {
@@ -405,6 +460,7 @@ ipcMain.on('set-overlay-mode', (_event, mode, size) => {
   if (isValidPoint(size)) pillPosition = { x: size.x, y: size.y };
   overlayMode = mode;
   applyOverlayBounds();
+  updateMouseHandling();
 });
 
 // Live updates while the pill is being dragged

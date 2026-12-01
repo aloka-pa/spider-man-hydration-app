@@ -32,6 +32,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   closeApp: () => {
     ipcRenderer.send('close-app');
   },
+  // Main process asks whether something clickable is under the cursor (window coordinates)
+  onHitTest: (callback) => subscribe('hit-test', (point) => callback(point)),
+  sendHitTestResult: (overClickable) => {
+    ipcRenderer.send('hit-test-result', !!overClickable);
+  },
 
   // Event Listeners from Main Process / System Tray (each returns an unsubscribe function)
   onTriggerReminder: (callback) => subscribe('trigger-reminder', (forcedAnim) => callback(forcedAnim)),

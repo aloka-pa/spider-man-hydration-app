@@ -450,6 +450,21 @@ export default function App() {
     }
   };
 
+  // Answer the main process's cursor checks while the full overlay is up:
+  // clicks are captured over clickable parts, during a pill drag, and while a dialog is open.
+  const isAnyModalOpenRef = useRef(isAnyModalOpen);
+  isAnyModalOpenRef.current = isAnyModalOpen;
+  useEffect(() => {
+    const api = window.electronAPI;
+    if (!api?.onHitTest) return undefined;
+    return api.onHitTest(({ x, y }) => {
+      const target = document.elementFromPoint(x, y);
+      api.sendHitTestResult(
+        isAnyModalOpenRef.current || Boolean(dragRef.current) || Boolean(target?.closest('.interactive'))
+      );
+    });
+  }, []);
+
   useEffect(() => {
     if (isAnyModalOpen) {
       window.electronAPI?.setIgnoreMouseEvents(false);
