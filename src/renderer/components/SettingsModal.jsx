@@ -344,7 +344,7 @@ export default function SettingsModal({
                   <span className="stat-label">Reminders today</span>
                 </div>
                 <div className="stat">
-                  <span className="stat-value">{stats?.streakDays || 1}</span>
+                  <span className="stat-value">{stats?.streakDays ?? 0}</span>
                   <span className="stat-label">Day streak</span>
                 </div>
               </div>

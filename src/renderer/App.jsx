@@ -7,6 +7,7 @@ import SettingsModal from './components/SettingsModal';
 import OnboardingModal from './components/OnboardingModal';
 import { soundSynth } from './utils/audioSynth';
 import { SPIDERMAN_ASSETS, SNOOZE_REPEAT_QUOTES } from './utils/assetsMetadata';
+import { emptyStats, rollStats, recordStats, msUntilNextDay } from './utils/stats';
 
 // Hydration State Machine States
 const STATES = {
@@ -38,12 +39,7 @@ const DEFAULT_SETTINGS = {
   isDarkMode: false,
   firstLaunch: true,
   customSounds: {},
-  stats: {
-    drinksToday: 0,
-    remindersToday: 0,
-    streakDays: 1,
-    lastDate: new Date().toDateString(),
-  },
+  stats: emptyStats(),
 };
 
 // Shuffling helper ensuring no immediate repetition
@@ -113,23 +109,7 @@ export default function App() {
     }
   });
 
-  const [stats, setStats] = useState(() => {
-    try {
-      const today = new Date().toDateString();
-      if (settings.stats) {
-        if (settings.stats.lastDate === today) return settings.stats;
-        return {
-          drinksToday: 0,
-          remindersToday: 0,
-          streakDays: (settings.stats.streakDays || 1) + 1,
-          lastDate: today,
-        };
-      }
-      return { drinksToday: 0, remindersToday: 0, streakDays: 1, lastDate: today };
-    } catch {
-      return { drinksToday: 0, remindersToday: 0, streakDays: 1, lastDate: new Date().toDateString() };
-    }
-  });
+  const [stats, setStats] = useState(() => rollStats(settings.stats));
 
   // Clock-based countdown.
   // While running, `dueAt` holds the timestamp of the next reminder and the remaining time is
@@ -164,7 +144,7 @@ export default function App() {
           const backendSettings = await window.electronAPI.getSettings();
           if (backendSettings) {
             setSettings((prev) => ({ ...prev, ...backendSettings }));
-            if (backendSettings.stats) setStats(backendSettings.stats);
+            if (backendSettings.stats) setStats(rollStats(backendSettings.stats));
             if (backendSettings.pillPosition) setPillPos(backendSettings.pillPosition);
             if (backendSettings.firstLaunch) {
               setIsOnboardingOpen(true);
@@ -197,13 +177,7 @@ export default function App() {
   const updateStats = useCallback(
     (drinkDelta = 0, reminderDelta = 0) => {
       setStats((prev) => {
-        const today = new Date().toDateString();
-        const updated = {
-          drinksToday: Math.max(0, prev.drinksToday + drinkDelta),
-          remindersToday: Math.max(0, prev.remindersToday + reminderDelta),
-          streakDays: prev.streakDays,
-          lastDate: today,
-        };
+        const updated = recordStats(prev, drinkDelta, reminderDelta);
         handleUpdateSettings({ stats: updated });
         return updated;
       });
@@ -211,13 +185,21 @@ export default function App() {
     [handleUpdateSettings]
   );
 
+  // Start a new day at midnight even if the app runs overnight
+  useEffect(() => {
+    const id = setTimeout(() => {
+      setStats((prev) => {
+        const rolled = rollStats(prev);
+        handleUpdateSettings({ stats: rolled });
+        return rolled;
+      });
+    }, msUntilNextDay());
+    return () => clearTimeout(id);
+  }, [stats.lastDate, handleUpdateSettings]);
+
+  // Clears today's counts; the streak is kept
   const handleResetStats = () => {
-    const fresh = {
-      drinksToday: 0,
-      remindersToday: 0,
-      streakDays: 1,
-      lastDate: new Date().toDateString(),
-    };
+    const fresh = { ...rollStats(stats), drinksToday: 0, remindersToday: 0 };
     setStats(fresh);
     handleUpdateSettings({ stats: fresh });
   };
