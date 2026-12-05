@@ -37,7 +37,7 @@ export const SPIDERMAN_ASSETS = [
       "Your friendly neighborhood hydration reminder."
     ],
     drinkReaction: "Yesss! Nice job!",
-    snoozeReaction: "Fine... I'll be back in 5 minutes.",
+    snoozeReaction: "Fine... I'll be back in {mins}.",
   },
 
   // 2. REALISTIC STANDING ARMS CROSSED (MCU Homecoming Suit)
@@ -66,7 +66,7 @@ export const SPIDERMAN_ASSETS = [
       "Even superheroes take regular hydration breaks."
     ],
     drinkReaction: "That's my human! Stay hydrated!",
-    snoozeReaction: "5 more minutes on the clock... don't forget!",
+    snoozeReaction: "{mins} more on the clock... don't forget!",
   },
 
   // 3. REALISTIC DIAGONAL WEB SHOOTING / SWINGING
@@ -97,7 +97,7 @@ export const SPIDERMAN_ASSETS = [
       "Web-fluid is ready, but what about your water glass?"
     ],
     drinkReaction: "Awesome! Catch ya on the next swing!",
-    snoozeReaction: "Snoozing? Okay, swinging back in 5 mins!",
+    snoozeReaction: "Snoozing? Okay, swinging back in {mins}!",
   },
 
   // 4. REALISTIC CROUCHING / GROUND PERCH (TASM2 Suit)
@@ -126,7 +126,7 @@ export const SPIDERMAN_ASSETS = [
       "Just landed to remind you: Take a big gulp."
     ],
     drinkReaction: "Good job! Stay sharp, web-friend.",
-    snoozeReaction: "Fine... 5 minutes. I'm watching you!",
+    snoozeReaction: "Fine... {mins}. I'm watching you!",
   },
 
   // 5. SIDE WALL CLING / LEAP (MCU Suit)
@@ -155,7 +155,7 @@ export const SPIDERMAN_ASSETS = [
       "Clung to your screen until you take a sip!"
     ],
     drinkReaction: "Boom! 100% superhero fuel unlocked!",
-    snoozeReaction: "5 minutes! Don't make me crawl back over here!",
+    snoozeReaction: "{mins}! Don't make me crawl back over here!",
   },
 
   // 6. MCU HOMECOMING HANGING UPSIDE-DOWN ON WEB
@@ -184,7 +184,7 @@ export const SPIDERMAN_ASSETS = [
       "Great power comes with great hydration responsibility."
     ],
     drinkReaction: "Yesss! That's what I like to see!",
-    snoozeReaction: "Alright, 5 minutes on the clock!",
+    snoozeReaction: "Alright, {mins} on the clock!",
   },
 
   // 7. COMIC UPSIDE-DOWN HANGING (Stylized Mask)
@@ -213,7 +213,7 @@ export const SPIDERMAN_ASSETS = [
       "Stay hydrated, stay awesome!"
     ],
     drinkReaction: "Nice! Peter Parker approves this sip.",
-    snoozeReaction: "Fine... I'll be right back down in 5.",
+    snoozeReaction: "Fine... I'll be right back down in {mins}.",
   }
 ];
 

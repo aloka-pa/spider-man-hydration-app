@@ -346,7 +346,10 @@ export default function App() {
 
     setAppState(STATES.ACTION_REACTING);
     setReactionType('snooze');
-    setReactionText(currentAsset.snoozeReaction || `Fine... ${settings.snoozeMinutes} more minutes.`);
+    // Replies use a {mins} placeholder so they match the configured snooze length
+    const minutes = settings.snoozeMinutes;
+    const mins = `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
+    setReactionText((currentAsset.snoozeReaction || 'Fine... {mins} more.').split('{mins}').join(mins));
 
     soundSynth.playSnooze(settings.customSounds?.snooze?.data);
     snoozeCountRef.current += 1;

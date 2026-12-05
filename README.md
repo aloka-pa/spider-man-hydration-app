@@ -19,6 +19,7 @@ A small Windows desktop app built with Electron and React.
 > - **Daily counters never reset.** Day rollover only ran in the `localStorage` initializer. The stats loaded from `settings.json` then replaced that result without a date check, and `updateStats()` stamped `lastDate` as today without clearing the counts. So "Drinks today" kept growing across days. Stats are now rolled on load, on every update, and by a midnight timer while the app runs.
 > - **Frozen day streak.** The streak only increased on a launch-time date change, never in the Electron path, and it counted launches rather than days with a drink. Missed days never reset it. It now tracks `lastDrinkDate`: it goes up on the first drink of a consecutive day and drops to 0 after a gap. Stats saved in the old format are migrated.
 > - **"Reset today's stats" wiped the streak.** It now clears only today's counters.
+> - **Snooze replies ignored the setting.** Each pose's `snoozeReaction` had "5 minutes" hard-coded, whatever the snooze length was set to. The replies now use a `{mins}` placeholder, filled in from `settings.snoozeMinutes` with the correct singular or plural.
 > - **`npm install` failures.** `.npmrc` hard-coded `cache=a:/npm_cache`. That file has been removed.
 >
 > It also adds a draggable pill, a dark-red redesign, and lower idle cost: the renderer wakes once a minute instead of every second, the window shrinks to the pill when Spider-Man is hidden, and the backdrop blur is gone.
